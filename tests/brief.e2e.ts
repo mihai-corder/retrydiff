@@ -1,0 +1,31 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+
+test('the demo can filter diagnostic steps and save a private brief',async({page})=>{
+  const traffic:string[]=[];
+  page.on('request',r=>{if(r.url().startsWith('http'))traffic.push(r.method()+' '+r.url());});
+  await page.goto('/');
+  await page.getByRole('button',{name:/try a real example/i}).click();
+  const review=page.getByRole('region',{name:'Quick review'});
+  await expect(review).toBeVisible();
+  const timeline=page.getByRole('region',{name:'Action timeline'});
+  const evidence=page.getByRole('region',{name:'Observed evidence'});
+  const before=await timeline.locator('.steps button').count();
+  const http=review.getByRole('button',{name:/HTTP status/});
+  await http.click();await expect(http).toHaveAttribute('aria-pressed','true');
+  await expect(timeline.locator('.steps button')).toHaveCount(1);
+  await expect(evidence.getByText('POST /api/save')).toBeVisible();
+  await review.getByRole('button',{name:/Outcomes/}).click();
+  await expect(evidence.getByText('Action outcome changed')).toBeVisible();
+  await timeline.getByRole('button',{name:'All steps',exact:true}).click();
+  await expect(timeline.locator('.steps button')).toHaveCount(before);
+  const requestCount=traffic.length;
+  const dl=page.waitForEvent('download');
+  await review.getByRole('button',{name:'Download brief'}).click();
+  const saved=await dl;
+  expect(saved.suggestedFilename()).toBe('retrydiff-brief.md');
+  const body=await readFile((await saved.path())!,'utf8');
+  expect(body).toContain('200 → 500');
+  for(const secret of ['POST /api/save','passing.zip','failing.zip','http://127.0.0.1'])expect(body).not.toContain(secret);
+  expect(traffic).toHaveLength(requestCount);
+});

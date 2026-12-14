@@ -1,0 +1,60 @@
+import {expect,test} from '@playwright/test';
+import {mkdir} from 'node:fs/promises';
+
+test('first screen explains the app and shows real evidence before any file import',async({page})=>{
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:/same test.*different outcome/i})).toBeVisible();
+  await expect(page.getByText('POST /api/save',{exact:true})).toBeVisible();
+  await expect(page.getByText('200',{exact:true})).toBeVisible();
+  await expect(page.getByText('500',{exact:true})).toBeVisible();
+  expect(await page.locator('.first-clue img').evaluateAll(imgs=>imgs.every(i=>i instanceof HTMLImageElement&&i.complete&&i.naturalWidth>0))).toBeTruthy();
+  await page.getByRole('button',{name:'Try a real example'}).click();
+  await expect(page.getByRole('heading',{name:'Trace comparison'})).toBeFocused();
+  await expect(page.locator('.guided-summary')).toContainText('FIRST RECORDED DIFFERENCE');
+  await expect(page.locator('.guided-summary')).toContainText('200 → 500');
+  await expect(page.locator('.guided-summary')).toContainText('EXAMPLE');
+  await page.keyboard.press('j');
+  await expect(page.locator('.guided-summary')).toContainText('Viewing difference 2 of 2');
+  await page.getByRole('button',{name:'Back to first'}).click();
+  await expect(page.locator('.guided-summary')).toContainText('Viewing difference 1 of 2');
+});
+test('own-file route focuses import and explains where native trace ZIPs come from',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Compare my files'}).click();
+  await expect(page.getByRole('heading',{name:'Start a comparison'})).toBeFocused();
+  await expect(page.getByRole('button',{name:'Compare traces',exact:true})).toBeDisabled();
+  await page.getByText('Where do I get a trace.zip?',{exact:true}).click();
+  await expect(page.getByText("trace: 'retain-on-failure-and-retries'",{exact:true})).toBeVisible();
+  await page.getByLabel('Passing trace ZIP').setInputFiles('public/demo/passing.zip');
+  await expect(page.getByText('Add the failing run to continue.')).toBeVisible();
+  await page.getByLabel('Failing trace ZIP').setInputFiles('public/demo/failing.zip');
+  await page.getByRole('button',{name:'Compare traces',exact:true}).click();
+  await expect(page.locator('.guided-summary')).not.toContainText('EXAMPLE');
+});
+test('Chinese controls, 320px navigation and language preference work',async({page})=>{
+  await page.setViewportSize({width:320,height:880});
+  await page.goto('/');
+  await page.getByRole('button',{name:'切换为简体中文'}).click();
+  await expect(page.getByRole('heading',{name:/同一个测试.*这次哪里不一样/})).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang','zh-CN');
+  await page.reload();
+  await expect(page.getByRole('button',{name:'直接看真实示例'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await page.getByRole('button',{name:'直接看真实示例'}).click();
+  await expect(page.getByRole('heading',{name:'测试结果对比'})).toBeFocused();
+  await expect(page.locator('.guided-summary')).toContainText('第一个有证据的差异');
+  await page.getByRole('button',{name:'下一处差异'}).click();
+  await expect(page.getByRole('region',{name:'观测到的证据'}).getByText('步骤结果不同')).toBeVisible();
+});
+test('capture real Chinese onboarding and evidence when requested',async({page})=>{
+  test.skip(!process.env.RETRYDIFF_CAPTURE,'optional documentation images');
+  await mkdir('docs',{recursive:true});
+  await page.goto('/');
+  await page.getByRole('button',{name:'切换为简体中文'}).click();
+  await page.locator('.first-clue img').last().evaluate((i:HTMLImageElement)=>i.decode());
+  await page.screenshot({path:'docs/quick-start-zh.png',animations:'disabled'});
+  await page.getByRole('button',{name:'直接看真实示例'}).click();
+  await expect(page.locator('.guided-summary')).toContainText('200 → 500');
+  await expect(page.getByRole('img',{name:'失败版截图'})).toBeVisible();
+  await page.screenshot({path:'docs/workbench-zh.png',animations:'disabled'});
+});
