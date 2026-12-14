@@ -1,0 +1,17 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.fixture-runs/
+*.local
+docs/.capture/
+
+# Local review notes, backup captures and private recordings
+/notes.md
+/task_plan.md
+/docs/local-backup-*/
+*.zip
+!/public/demo/passing.zip
+!/public/demo/failing.zip
+.env
+.env.*
